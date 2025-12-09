@@ -8,32 +8,82 @@ MyKarrotClone은 당근마켓을 모델로 한 Flutter 기반 모바일 애플�
 사용자들이 지역 기반으로 중고 물품을 거래할 수 있는 플랫폼입니다.
 
 ### 주요 기능
-- ✅ 지역 기반 상품 마켓플레이스
+- ✅ 지역 기반 상품 마켓플레이스 (Supabase 연동)
+- ✅ 동네생활 커뮤니티 (Supabase 연동)
 - ✅ 실시간 1:1 채팅
-- ✅ 사용자 프로필 & 평점 시스템
-- ✅ 위치 기반 서비스
-- ✅ 상품 검색 & 필터링
-- ✅ 거래 관리 시스템
+- ✅ OAuth 소셜 로그인 (Google, Apple, Kakao)
+- ✅ 상품/커뮤니티 글 작성 (사진 업로드 10장)
+- ✅ 카테고리별 필터링 (16개 상품 카테고리)
+- ✅ Pull-to-Refresh 데이터 갱신
 
 ## 🚀 빠른 시작
 
 ### 전제 조건
-- Flutter 3.0+
-- Dart 3.0+
+- Flutter 3.38.4+
+- Dart 3.10+
+- Supabase 계정
 - Git
 
 ### 설치 및 실행
 
 ```bash
-# 1. 의존성 설치
+# 1. 저장소 클론
+git clone <repository-url>
+cd MyKarrotClone
+
+# 2. 의존성 설치
 flutter pub get
 
-# 2. 코드 생성 (Riverpod, Freezed 등)
+# 3. 코드 생성 (Riverpod, Freezed 등)
 flutter pub run build_runner build --delete-conflicting-outputs
 
-# 3. 앱 실행
-flutter run
+# 4. Supabase 설정
+# .env 파일 생성 및 Supabase 자격 증명 입력
+# 상세 가이드는 아래 "Supabase 설정" 섹션 참고
+
+# 5. 앱 실행
+flutter run -d chrome  # 웹
+flutter run -d windows # Windows
+flutter run            # 연결된 디바이스
 ```
+
+## 🔐 Supabase 설정
+
+### 1. Supabase 프로젝트 생성
+1. [Supabase](https://supabase.com) 접속 및 로그인
+2. "New Project" 클릭
+3. 프로젝트 정보 입력:
+   - **Project name**: my-karrot-clone
+   - **Database Password**: 강력한 비밀번호 설정
+   - **Region**: Northeast Asia (Seoul) 권장
+4. 프로젝트 생성 완료 대기 (1-2분 소요)
+
+### 2. API 키 확인
+1. 프로젝트 대시보드 > **Settings** > **API** 이동
+2. **Project URL** 복사
+3. **Project API keys**에서 **anon/public** 키 복사
+
+### 3. 환경 변수 설정
+프로젝트 루트에 `.env` 파일 생성 (`.env.example` 참고):
+
+```env
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-anon-public-key-here
+```
+
+### 4. 데이터베이스 스키마 생성
+1. Supabase 대시보드 > **SQL Editor** 이동
+2. `03_SUPABASE_SCHEMA.sql` 파일 내용 전체 복사
+3. SQL Editor에 붙여넣기 후 **Run** 실행
+4. 테이블 생성 확인: **Table Editor**에서 확인
+
+### 5. OAuth Provider 설정 (선택사항)
+**Google 로그인**:
+1. Settings > Authentication > Providers
+2. Google 활성화
+3. Client ID, Secret 입력
+
+**Kakao/Apple** 동일한 방식으로 설정 가능
 
 자세한 설치 가이드는 [`FLUTTER_SETUP.md`](./FLUTTER_SETUP.md) 참고
 
@@ -57,30 +107,35 @@ lib/
 
 ## 🔧 기술 스택
 
+### 백엔드 & 데이터베이스
+- **Supabase 2.10.3**: PostgreSQL 기반 BaaS
+  - 실시간 데이터 동기화
+  - Row Level Security (RLS)
+  - OAuth 인증 통합
+
 ### 상태 관리
-- **Riverpod**: 프로바이더 기반의 현대적 상태 관리
+- **Riverpod 2.6.1**: 프로바이더 기반 상태 관리
+- **riverpod_annotation**: 코드 생성 기반 Provider
 
 ### UI & 디자인
 - **Flutter Material 3**: 최신 디자인 시스템
-- **Google Fonts**: 고품질 폰트
-- **ScreenUtil**: 반응형 디자인
+- **Google Fonts 6.3.3**: 고품질 폰트
+- **flutter_screenutil 5.9.3**: 반응형 디자인
+- **cached_network_image 3.4.1**: 이미지 캐싱
+- **shimmer 3.0.0**: 스켈레톤 로딩
 
-### 네비게이션
-- **GoRouter**: 선언적 라우팅
+### 데이터 모델링
+- **Freezed 2.5.2**: 불변 클래스 & Union types
+- **json_serializable 6.8.0**: JSON 직렬화/역직렬화
+- **build_runner 2.4.13**: 코드 생성
 
-### 데이터 통신
-- **Dio**: HTTP 클라이언트
-- **JSON Serializable**: JSON 직렬화
+### 파일 & 미디어
+- **file_picker 5.5.0**: 이미지 업로드 (최대 10장)
+- **lottie 2.7.0**: 애니메이션
 
-### 로컬 저장소
-- **SQLite**: 구조화된 데이터
-- **Hive**: 키-값 저장소
-- **Flutter Secure Storage**: 보안 저장소
-
-### 기타
-- **Freezed**: 불변 클래스 생성
-- **Logger**: 로깅
-- **Get It**: 의존성 주입
+### 국제화 & 포맷팅
+- **intl 0.19.0**: 날짜/시간 포맷 (한국어 지원)
+- **flutter_dotenv 5.1.0**: 환경 변수 관리
 
 ## 📋 개발 로드맵
 

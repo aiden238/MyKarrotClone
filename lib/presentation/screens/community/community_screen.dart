@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../config/theme/colors.dart';
 import '../../../data/models/community_post_model.dart';
 import '../../widgets/common/custom_bottom_navigation_bar.dart';
+import '../../providers/community_provider.dart';
 import '../home/home_screen_refactored.dart';
 import '../nearby/nearby_screen.dart';
 import '../chat/chat_list_screen.dart';
 import '../profile/my_karrot_screen.dart';
 import 'write_post_screen.dart';
 
-class CommunityScreen extends StatefulWidget {
+class CommunityScreen extends ConsumerStatefulWidget {
   const CommunityScreen({super.key});
 
   @override
-  State<CommunityScreen> createState() => _CommunityScreenState();
+  ConsumerState<CommunityScreen> createState() => _CommunityScreenState();
 }
 
-class _CommunityScreenState extends State<CommunityScreen> {
+class _CommunityScreenState extends ConsumerState<CommunityScreen> {
   int _selectedCategoryIndex = 0;
+  String _currentLocation = '역삼동';
+  
   final List<String> _categories = [
     '전체',
     '우리동네질문',
@@ -26,7 +30,23 @@ class _CommunityScreenState extends State<CommunityScreen> {
     '사건사고',
   ];
 
-  final List<CommunityPostModel> _posts = [
+  String? get _selectedCategory {
+    if (_selectedCategoryIndex == 0) return null; // 전체
+    return _getCategoryForFilter(_categories[_selectedCategoryIndex]);
+  }
+
+  String _getCategoryForFilter(String displayCategory) {
+    // UI 표시용 카테고리를 DB 저장용으로 변환
+    switch (displayCategory) {
+      case '우리동네질문':
+        return '동네질문';
+      default:
+        return displayCategory;
+    }
+  }
+
+  // Mock 데이터는 제거하고 Supabase에서 가져옴
+  final List<CommunityPostModel> _mockPosts = [
     CommunityPostModel(
       id: '1',
       category: '동네질문',
@@ -154,6 +174,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     selected: isSelected,
                     onSelected: (selected) {
                       setState(() => _selectedCategoryIndex = index);
+                      // Provider에 카테고리 변경 알림
+                      ref.invalidate(communityPostListProvider(_currentLocation, category: _selectedCategory));
                     },
                     backgroundColor: const Color(0xFFF5F5F5),
                     selectedColor: KarrotColors.primary,
@@ -173,37 +195,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
             ),
           ),
           const Divider(height: 1, color: Color(0xFFF0F0F0)),
-          // Posts list
+          // Posts list (Supabase 연동)
           Expanded(
-            child: ListView.separated(
-              itemCount: _posts.length,
-              separatorBuilder: (context, index) => const Divider(
-                height: 1,
-                color: Color(0xFFF0F0F0),
-              ),
-              itemBuilder: (context, index) {
-                final post = _posts[index];
-                return _CommunityPostItem(post: post);
-              },
-            ),
+            child: _buildPostsList(),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final result = await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const WritePostScreen(),
-            ),
-          );
-          
-          if (result != null && result is CommunityPostModel) {
-            setState(() {
-              _posts.insert(0, result);
-            });
-          }
-        },
+        onPressed: _navigateToWritePost,
         backgroundColor: KarrotColors.primary,
         child: const Icon(Icons.edit, color: Colors.white),
       ),
@@ -212,6 +211,94 @@ class _CommunityScreenState extends State<CommunityScreen> {
         onTap: _onBottomNavTap,
       ),
     );
+  }
+
+  Widget _buildPostsList() {
+    final postsAsync = ref.watch(communityPostListProvider(_currentLocation, category: _selectedCategory));
+
+    return postsAsync.when(
+      data: (posts) {
+        if (posts.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.article_outlined, size: 64, color: Colors.grey),
+                const SizedBox(height: 16),
+                Text(
+                  _selectedCategoryIndex == 0
+                      ? '아직 게시글이 없어요\n첫 게시글을 작성해보세요!'
+                      : '${_categories[_selectedCategoryIndex]} 게시글이 없어요',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.grey),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(communityPostListProvider(_currentLocation, category: _selectedCategory));
+          },
+          child: ListView.separated(
+            itemCount: posts.length,
+            separatorBuilder: (context, index) => const Divider(
+              height: 1,
+              color: Color(0xFFF0F0F0),
+            ),
+            itemBuilder: (context, index) {
+              final post = posts[index];
+              return _CommunityPostItem(post: post);
+            },
+          ),
+        );
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, stack) => Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 64, color: Colors.grey),
+            const SizedBox(height: 16),
+            Text('오류가 발생했습니다\n$error', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                ref.invalidate(communityPostListProvider(_currentLocation, category: _selectedCategory));
+              },
+              child: const Text('다시 시도'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _navigateToWritePost() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const WritePostScreen(),
+      ),
+    );
+
+    if (result != null && result is CommunityPostModel && mounted) {
+      try {
+        await ref.read(communityPostListProvider(_currentLocation, category: _selectedCategory).notifier).addPost(result);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('게시글이 등록되었습니다')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('게시글 등록 실패: $e')),
+          );
+        }
+      }
+    }
   }
 
   void _onBottomNavTap(int index) {
