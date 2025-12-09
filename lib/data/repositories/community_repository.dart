@@ -15,16 +15,16 @@ class CommunityRepository {
     var query = _supabase
         .from('community_posts')
         .select('*')
-        .eq('location', location)
-        .order('created_at', ascending: false)
-        .range(offset, offset + limit - 1);
+        .eq('location', location);
 
     // 카테고리 필터 (전체가 아닌 경우)
     if (category != null && category != '전체') {
       query = query.eq('category', category);
     }
 
-    final response = await query;
+    final response = await query
+        .order('created_at', ascending: false)
+        .range(offset, offset + limit - 1);
 
     return (response as List)
         .map((json) => CommunityPostModel.fromJson(json))

@@ -12,6 +12,7 @@
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "postgis";
 
 -- ============================================================================
 -- PART 2: Create Core Tables
@@ -139,9 +140,9 @@ CREATE INDEX idx_products_user_id ON products(user_id);
 CREATE INDEX idx_products_category ON products(category);
 CREATE INDEX idx_products_status ON products(status);
 CREATE INDEX idx_products_created_at ON products(created_at DESC);
-CREATE INDEX idx_products_location ON products USING GIST (
-  ll_to_earth(location_lat, location_lng)
-) WHERE location_lat IS NOT NULL AND location_lng IS NOT NULL;
+-- 위치 기반 인덱스 (PostGIS 사용)
+CREATE INDEX idx_products_location ON products(location_lat, location_lng) 
+  WHERE location_lat IS NOT NULL AND location_lng IS NOT NULL;
 
 -- Chat Rooms 인덱스
 CREATE INDEX idx_chat_rooms_product_id ON chat_rooms(product_id);
@@ -184,7 +185,7 @@ BEGIN
   )
   VALUES (
     NEW.id,
-    COALESCE(NEW.user_metadata::TEXT ->> 'nickname', NEW.email),
+    COALESCE(NEW.raw_user_meta_data->>'nickname', SPLIT_PART(NEW.email, '@', 1), 'User'),
     36.5,
     NOW(),
     NOW()
@@ -444,13 +445,13 @@ CREATE POLICY "Authenticated users can upload product images" ON storage.objects
 CREATE POLICY "Users can update their own product images" ON storage.objects
   FOR UPDATE
   TO authenticated
-  USING (bucket_id = 'product_images' AND owner_id = auth.uid());
+  USING (bucket_id = 'product_images' AND (owner_id)::UUID = auth.uid());
 
 -- DELETE: Only own files
 CREATE POLICY "Users can delete their own product images" ON storage.objects
   FOR DELETE
   TO authenticated
-  USING (bucket_id = 'product_images' AND owner_id = auth.uid());
+  USING (bucket_id = 'product_images' AND (owner_id)::UUID = auth.uid());
 
 -- ────────────────────────────────────────────────────────────────────────────
 -- Storage Policies: profiles
@@ -471,13 +472,13 @@ CREATE POLICY "Authenticated users can upload profile images" ON storage.objects
 CREATE POLICY "Users can update their own profile images" ON storage.objects
   FOR UPDATE
   TO authenticated
-  USING (bucket_id = 'profiles' AND owner_id = auth.uid());
+  USING (bucket_id = 'profiles' AND (owner_id)::UUID = auth.uid());
 
 -- DELETE: Only own files
 CREATE POLICY "Users can delete their own profile images" ON storage.objects
   FOR DELETE
   TO authenticated
-  USING (bucket_id = 'profiles' AND owner_id = auth.uid());
+  USING (bucket_id = 'profiles' AND (owner_id)::UUID = auth.uid());
 
 -- ============================================================================
 -- PART 7: Sample Data (Optional - for testing)
