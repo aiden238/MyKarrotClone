@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 import 'package:my_karrot_clone/config/theme/colors.dart';
+import '../../providers/auth_provider.dart';
 
 /// LoginScreen - 당근마켓 로그인 화면
 /// 
@@ -7,7 +10,7 @@ import 'package:my_karrot_clone/config/theme/colors.dart';
 /// - 중앙 상단 원형 로고 (Gradient)
 /// - Google, Apple, Kakao, Naver 소셜 로그인 버튼
 /// - 다크 모드 디자인
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends ConsumerWidget {
   final VoidCallback onLogin;
 
   const LoginScreen({
@@ -15,8 +18,36 @@ class LoginScreen extends StatelessWidget {
     required this.onLogin,
   }) : super(key: key);
 
+  Future<void> _handleOAuthLogin(
+    BuildContext context,
+    WidgetRef ref,
+    supabase.OAuthProvider provider,
+    String providerName,
+  ) async {
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$providerName 로그인 진행 중...')),
+      );
+
+      final authRepo = ref.read(authRepositoryProvider);
+      final success = await authRepo.signInWithOAuth(provider);
+
+      if (success && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$providerName 로그인 브라우저로 이동합니다')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$providerName 로그인 실패: $e')),
+        );
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: KarrotColors.backgroundDark,
       body: SafeArea(
@@ -36,10 +67,10 @@ class LoginScreen extends StatelessWidget {
 
                 // Divider with Text
                 _buildDivider(),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
 
                 // Social Login Buttons
-                _buildSocialLoginButtons(context),
+                _buildSocialLoginButtons(context, ref),
                 const SizedBox(height: 32),
 
                 // Terms Text
@@ -138,7 +169,7 @@ class LoginScreen extends StatelessWidget {
   }
 
   /// Social Login Buttons
-  Widget _buildSocialLoginButtons(BuildContext context) {
+  Widget _buildSocialLoginButtons(BuildContext context, WidgetRef ref) {
     return Column(
       children: [
         // Google Login
@@ -147,7 +178,12 @@ class LoginScreen extends StatelessWidget {
           backgroundColor: KarrotColors.google,
           textColor: Colors.grey.shade800,
           icon: _buildGoogleIcon(),
-          onPressed: onLogin,
+          onPressed: () => _handleOAuthLogin(
+            context,
+            ref,
+            supabase.OAuthProvider.google,
+            'Google',
+          ),
         ),
         const SizedBox(height: 12),
 
@@ -158,7 +194,12 @@ class LoginScreen extends StatelessWidget {
           textColor: KarrotColors.textWhite,
           borderColor: KarrotColors.borderDark,
           icon: _buildAppleIcon(),
-          onPressed: onLogin,
+          onPressed: () => _handleOAuthLogin(
+            context,
+            ref,
+            supabase.OAuthProvider.apple,
+            'Apple',
+          ),
         ),
         const SizedBox(height: 12),
 
@@ -168,7 +209,12 @@ class LoginScreen extends StatelessWidget {
           backgroundColor: KarrotColors.kakao,
           textColor: KarrotColors.kakaoText,
           icon: _buildKakaoIcon(),
-          onPressed: onLogin,
+          onPressed: () => _handleOAuthLogin(
+            context,
+            ref,
+            supabase.OAuthProvider.kakao,
+            'Kakao',
+          ),
         ),
         const SizedBox(height: 12),
 
@@ -178,7 +224,13 @@ class LoginScreen extends StatelessWidget {
           backgroundColor: KarrotColors.naver,
           textColor: KarrotColors.textWhite,
           icon: _buildNaverIcon(),
-          onPressed: onLogin,
+          onPressed: () {
+            // Naver는 Supabase 기본 지원이 없음
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Naver 로그인은 준비 중입니다')),
+            );
+            onLogin();
+          },
         ),
       ],
     );

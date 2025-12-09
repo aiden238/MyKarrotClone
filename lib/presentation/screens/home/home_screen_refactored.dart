@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../config/theme/colors.dart';
 import '../../../data/models/product_model.dart';
 import '../../widgets/common/home_app_bar.dart';
 import '../../widgets/common/location_selector.dart';
 import '../../widgets/common/custom_bottom_navigation_bar.dart';
 import '../../widgets/product/product_card.dart';
+import '../../providers/product_provider.dart';
 import '../product/product_detail_screen.dart';
 import '../product/write_product_screen.dart';
 import '../community/community_screen.dart';
@@ -12,54 +14,20 @@ import '../nearby/nearby_screen.dart';
 import '../chat/chat_list_screen.dart';
 import '../profile/my_karrot_screen.dart';
 
-/// HomeScreen - 당근마켓 홈 화면 (OOP 리팩토링)
+/// HomeScreen - 당근마켓 홈 화면 (Supabase 연동)
 /// 
-/// Single Responsibility: 화면 구성 및 사용자 상호작용만 담당
+/// Riverpod Provider로 상품 데이터 관리
 /// Widgets: ProductCard, LocationSelector, HomeAppBar, CustomBottomNavigationBar로 분리
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   String _currentLocation = '역삼동';
   int _selectedIndex = 0;
-
-  // TODO: Riverpod Provider로 대체
-  final List<ProductModel> _products = [
-    ProductModel(
-      id: '1',
-      sellerId: 'user1',
-      title: '식탁1개 참고만 찾아주다보니 시간이 지나 버렸네요',
-      price: 20000,
-      location: '역삼동',
-      timeAgo: '1분 전',
-      images: ['https://images.unsplash.com/photo-1617096200347-cb04ae810b1d?w=400'],
-      likes: 12,
-      chats: 4,
-      views: 128,
-      status: 'available',
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    ),
-    ProductModel(
-      id: '2',
-      sellerId: 'user2',
-      title: '아이폰 15 Pro Max 256GB',
-      price: 1350000,
-      location: '역삼동',
-      timeAgo: '3분 전',
-      images: ['https://images.unsplash.com/photo-1632661674596-df8be070a5c5?w=400'],
-      likes: 28,
-      chats: 12,
-      views: 456,
-      status: 'available',
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    ),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -85,9 +53,21 @@ class _HomeScreenState extends State<HomeScreen> {
           );
           
           if (result != null && result is ProductModel) {
-            setState(() {
-              _products.insert(0, result);
-            });
+            // Supabase에 상품 추가
+            try {
+              await ref.read(productListProvider(_currentLocation).notifier).addProduct(result);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('상품이 등록되었습니다')),
+                );
+              }
+            } catch (e) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('상품 등록 실패: $e')),
+                );
+              }
+            }
           }
         },
         backgroundColor: KarrotColors.primary,
@@ -102,20 +82,56 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildProductList() {
-    return ListView.separated(
-      itemCount: _products.length,
-      separatorBuilder: (context, index) => const Divider(
-        height: 1,
-        thickness: 1,
-        color: Color(0xFFF1F3F5),
-      ),
-      itemBuilder: (context, index) {
-        final product = _products[index];
-        return ProductCard(
-          product: product,
-          onTap: () => _navigateToProductDetail(product.id),
+    final productsAsync = ref.watch(productListProvider(_currentLocation));
+
+    return productsAsync.when(
+      data: (products) {
+        if (products.isEmpty) {
+          return const Center(
+            child: Text(
+              '이 지역에 등록된 상품이 없습니다',
+              style: TextStyle(color: Colors.grey),
+            ),
+          );
+        }
+        
+        return RefreshIndicator(
+          onRefresh: () async {
+            await ref.read(productListProvider(_currentLocation).notifier).refresh();
+          },
+          child: ListView.separated(
+            itemCount: products.length,
+            separatorBuilder: (context, index) => const Divider(
+              height: 1,
+              thickness: 1,
+              color: Color(0xFFF1F3F5),
+            ),
+            itemBuilder: (context, index) {
+              final product = products[index];
+              return ProductCard(
+                product: product,
+                onTap: () => _navigateToProductDetail(product.id),
+              );
+            },
+          ),
         );
       },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, stack) => Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text('오류가 발생했습니다: $error'),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                ref.invalidate(productListProvider(_currentLocation));
+              },
+              child: const Text('다시 시도'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
